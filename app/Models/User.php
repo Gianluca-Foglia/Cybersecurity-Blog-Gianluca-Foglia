@@ -3,9 +3,11 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Notifications\Notifiable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
-use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
@@ -51,4 +53,20 @@ class User extends Authenticatable
     public function articles(){
         return $this->hasMany(Article::class);
     }
+
+    protected static function booted()
+{
+    static::updated(function ($user) {
+
+        if ($user->isDirty('role')) {
+            Log::info('Ruolo utente cambiato', [
+                'user_id' => $user->id,
+                'old_role' => $user->getOriginal('role'),
+                'new_role' => $user->role,
+                'changed_by' => Auth::id() ?? null,
+                'ip' => request()->ip(),
+            ]);
+        }
+    });
+}
 }
