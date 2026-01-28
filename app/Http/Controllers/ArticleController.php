@@ -53,10 +53,14 @@ class ArticleController extends Controller implements HasMiddleware
             'tags' => 'required'
         ]);
 
+           // Sanifica il contenuto dell'articolo per mitigare Stored XSS
+              $cleanBody = $this->sanitizeArticleBody($request->body);
+
         $article = Article::create([
             'title' => $request->title,
             'subtitle' => $request->subtitle,
-            'body' => $request->body,
+            // 'body' => $request->body
+            'body' => $cleanBody,
             'image' => $request->file('image')->store('public/images'),
             'category_id' => $request->category,
             'user_id' => Auth::user()->id,
@@ -111,11 +115,14 @@ class ArticleController extends Controller implements HasMiddleware
             'category' => 'required',
             'tags' => 'required'
         ]);
+          // Sanifica il body aggiornato
+        $cleanBody = $this->sanitizeArticleBody($request->body);
 
         $article->update([
             'title' => $request->title,
             'subtitle' => $request->subtitle,
-            'body' => $request->body,
+            // 'body' => $request->body
+            'body' => $cleanBody,
             'category_id' => $request->category,
             'slug' => Str::slug($request->title),
         ]);
@@ -174,4 +181,26 @@ class ArticleController extends Controller implements HasMiddleware
         $articles = Article::search($query)->where('is_accepted', true)->orderBy('created_at', 'desc')->get();
         return view('articles.search-index', compact('articles', 'query'));
     }
+
+
+   private function sanitizeArticleBody(string $body): string
+ {
+    // 1. Rimuovi esplicitamente script e tag molto rischiosi
+    $dangerousTags = ['script', 'iframe', 'object', 'embed', 'svg', 'link', 'style', 'meta'];
+    
+    foreach ($dangerousTags as $tag) {
+        // Rimuove sia <tag ...>...</tag> che <tag .../>
+        $pattern = sprintf('#<\s*%s\b[^>]*>(.*?)<\s*/\s*%s\s*>#is', $tag, $tag);
+        $body = preg_replace($pattern, '', $body);
+        
+        // Variante auto-chiusa (es. <script src="..."/>)
+        $patternSelfClosing = sprintf('#<\s*%s\b[^>]*/\s*>#is', $tag);
+        $body = preg_replace($patternSelfClosing, '', $body);
+    }
+
+    // 2. (Opzionale) se vuoi eliminare TUTTI i tag e tenere solo testo:
+    // $body = strip_tags($body);
+
+    return $body;
+ }
 }
